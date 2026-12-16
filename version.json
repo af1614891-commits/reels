@@ -1,6 +1,5 @@
 {
-  "latestVersion": "16.0.0",
-  "versionCode": 17,
-  "apkUrl": "https://github.com/ahmed-reels/reels-cutter-studio/releases/latest/download/ReelsCutterStudio-16.0.0.apk",
-  "releaseNotes": "تطوير محرك الرندر الداخلي الخفيف: خطوط كوفي ونسخ عربي مدمجة، توقيت وزني حسب الحروف، تظليل كلمات الآيات، دمج المؤثر الصوتي غير الموسيقي داخل MP4، وحركات هندسية متنوعة."
+  "versionCode": 1610,
+  "versionName": "16.1.0",
+  "releaseNotes": "تبديل تلقائي ذكي بين جميع إصدارات Gemini (3.8 / 3.5 / 3.0 / 2.5) واكتشاف النماذج المتاحة عند الانشغال أو التحديث، مع رندر 1080x1920 بأسلوب النور الهادي."
 }
