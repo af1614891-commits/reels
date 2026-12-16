@@ -42,13 +42,12 @@ import kotlin.math.*
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        const val APP_VERSION = "16.1.0"
+        const val APP_VERSION = "16.1.1"
         const val PREFS_NAME = "reels_cutter_prefs_v16"
         const val KEY_API = "gemini_api_key"
         const val KEY_LAST_MODEL = "gemini_last_working_model"
         const val KEY_TRANSCRIPT = "saved_transcript"
 
-        // Ordered priority list of Gemini models for automatic failover
         val DEFAULT_GEMINI_MODELS = listOf(
             "gemini-3.8-flash",
             "gemini-3.5-flash",
@@ -158,7 +157,6 @@ class MainActivity : AppCompatActivity() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
 
-        // Header Row
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -205,7 +203,6 @@ class MainActivity : AppCompatActivity() {
         headerRow.addView(btnCheckModels)
         root.addView(headerRow)
 
-        // Main Card
         val mainCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = roundedBox("#151E2E", "#26334D", 20)
@@ -260,7 +257,6 @@ class MainActivity : AppCompatActivity() {
         }
         mainCard.addView(etApiKey)
 
-        // Status indicator row
         val statusRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -355,7 +351,6 @@ class MainActivity : AppCompatActivity() {
         mainCard.addView(btnExtract)
         root.addView(mainCard)
 
-        // Progress + Status Card
         val statusCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = roundedBox("#151E2E", "#26334D", 18)
@@ -387,7 +382,6 @@ class MainActivity : AppCompatActivity() {
         statusCard.addView(tvStatusBox)
         root.addView(statusCard)
 
-        // Extracted Clips Container
         clipsContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(

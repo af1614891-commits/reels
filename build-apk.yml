@@ -45,7 +45,6 @@ jobs:
           [ -f file_paths.xml ] && cp file_paths.xml app/src/main/res/xml/file_paths.xml
           [ -f network_security_config.xml ] && cp network_security_config.xml app/src/main/res/xml/network_security_config.xml
 
-          # Generate deterministic signing keystore matching v16.0.0 signature
           if [ ! -f app/ahmed_studio_v1.jks ]; then
             keytool -genkeypair -v \
               -keystore app/ahmed_studio_v1.jks \
@@ -63,18 +62,18 @@ jobs:
         run: |
           mkdir -p release_out
           APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          cp "$APK_PATH" release_out/ReelsCutterStudio-v16.1.0.apk
+          cp "$APK_PATH" release_out/ReelsCutterStudio-v16.1.1.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ReelsCutterStudio-v16.1.0-APK
-          path: release_out/ReelsCutterStudio-v16.1.0.apk
+          name: ReelsCutterStudio-v16.1.1-APK
+          path: release_out/ReelsCutterStudio-v16.1.1.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v16.1.0-${{ github.run_number }}
-          name: Reels Cutter Studio v16.1.0
-          files: release_out/ReelsCutterStudio-v16.1.0.apk
+          tag_name: v16.1.1-${{ github.run_number }}
+          name: Reels Cutter Studio v16.1.1
+          files: release_out/ReelsCutterStudio-v16.1.1.apk
           generate_release_notes: true
