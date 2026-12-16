@@ -1,2 +1,1 @@
--keepattributes *Annotation*
 -keep class com.ahmed.reelscutterstudio.** { *; }

@@ -31,7 +31,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     private static final int REQ_PICK_VIDEO = 101;
-    private static final String CURRENT_VERSION = "15.0.0";
+    private static final String CURRENT_VERSION = "16.0.0";
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -90,8 +90,8 @@ public class MainActivity extends Activity {
         titleCol.addView(appTitle);
 
         TextView subTitle = new TextView(this);
-        subTitle.setText("إصدار 15.0.0 فائق الخفة • Gemini فقط • 1080×1920");
-        subTitle.setTextColor(Color.parseColor("#94A3B8"));
+        subTitle.setText("إصدار 16.0.0 الاحترافي الخفيف • خطوط كوفي ونسخ • دمج صوتي");
+        subTitle.setTextColor(Color.parseColor("#34D399"));
         subTitle.setTextSize(12f);
         titleCol.addView(subTitle);
 
@@ -172,7 +172,7 @@ public class MainActivity extends Activity {
                     instantStatusText.setText("تم استلام المفتاح لحظياً • جاهز للاستخراج عبر Gemini");
                     instantDotsText.setText(dots.toString());
                     instantDotsRow.setVisibility(View.VISIBLE);
-                    statusBox.setText("تم استلام مفتاح Gemini API لحظياً • جاهز للاستخراج عبر Gemini.");
+                    if (statusBox != null) statusBox.setText("تم استلام مفتاح Gemini API لحظياً • جاهز للاستخراج عبر Gemini.");
                 }
                 refreshButtonsState();
             }
@@ -191,7 +191,7 @@ public class MainActivity extends Activity {
 
         addSpacer(inputCard, 4);
 
-        transcriptInput = createStyledEditText("اكتب التفريغ أو النقاط هنا...", false);
+        transcriptInput = createStyledEditText("اكتب التفريغ أو النقاط هنا (يمكن تضمين توقيتات [mm:ss])...", false);
         transcriptInput.setMinLines(3);
         transcriptInput.setMaxLines(6);
         inputCard.addView(transcriptInput);
@@ -206,7 +206,7 @@ public class MainActivity extends Activity {
 
         // Status Card
         statusBox = new TextView(this);
-        statusBox.setText("يعمل عبر Gemini API فقط (تم إلغاء التقسيم التلقائي). اختر فيديو وألصق مفتاح Gemini API.");
+        statusBox.setText("محرك v16.0.0: خطوط كوفي ونسخ مدمجة • توقيت حسب الحروف • تظليل الآيات • دمج المؤثر الصوتي داخل MP4.");
         statusBox.setTextColor(Color.parseColor("#E2E8F0"));
         statusBox.setTextSize(13f);
         statusBox.setPadding(dp(14), dp(14), dp(14), dp(14));
@@ -306,17 +306,20 @@ public class MainActivity extends Activity {
         final long dur = videoDurationMs;
 
         executor.execute(() -> {
-            List<ReelModels.GeminiSuggestion> suggestions = GeminiReelAssistant.suggestReelSegments(key, notes, dur);
-            List<ReelModels.ReelCandidate> built = ReelModels.buildCandidatesFromGemini(suggestions, dur);
+            ReelModels.GeminiExtractionResult outcome = GeminiReelAssistant.suggestReelSegments(key, notes, dur);
+            List<ReelModels.ReelCandidate> built = ReelModels.buildCandidatesFromGemini(outcome.suggestions, dur);
 
             mainHandler.post(() -> {
                 candidates.clear();
                 candidates.addAll(built);
                 rebuildCandidatesUi();
                 if (built.isEmpty()) {
-                    statusBox.setText("لم يرجع Gemini أي مقاطع. راجع مفتاح Gemini API أو النص وأعد المحاولة (تم إلغاء التقسيم التلقائي).");
+                    String reason = outcome.errorMessage.isEmpty()
+                            ? "لم يرجع Gemini أي مقاطع. راجع مفتاح Gemini API أو النص وأعد المحاولة (تم إلغاء التقسيم التلقائي)."
+                            : outcome.errorMessage + " (تم إلغاء التقسيم التلقائي).";
+                    statusBox.setText(reason);
                 } else {
-                    statusBox.setText("تم استخراج " + built.size() + " مقاطع عبر Gemini بنجاح.");
+                    statusBox.setText("تم استخراج " + built.size() + " مقاطع عبر Gemini بنجاح (بتوقيت وزني حسب الحروف).");
                 }
                 isBusy = false;
                 refreshButtonsState();
@@ -338,7 +341,7 @@ public class MainActivity extends Activity {
         renderProgressBar.setProgress(0);
         resultsContainer.removeAllViews();
         resultsHeader.setVisibility(View.GONE);
-        statusBox.setText("جاري رندر " + chosen.size() + " مقطع وحفظه في المعرض...");
+        statusBox.setText("جاري رندر " + chosen.size() + " مقطع مع الخطوط المدمجة ودمج المؤثر الصوتي...");
 
         final Uri videoUri = selectedVideoUri;
         executor.execute(() -> {
@@ -367,7 +370,7 @@ public class MainActivity extends Activity {
                 renderProgressBar.setVisibility(View.GONE);
                 rebuildResultsUi(doneList);
                 if (!doneList.isEmpty()) {
-                    statusBox.setText("اكتمل رندر " + doneList.size() + " مقطع وحُفظت في المعرض.");
+                    statusBox.setText("اكتمل رندر " + doneList.size() + " مقطع (1080×1920 30fps + صوت مدمج) وحُفظت في المعرض.");
                 }
                 isBusy = false;
                 refreshButtonsState();

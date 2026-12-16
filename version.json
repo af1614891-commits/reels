@@ -1,5 +1,6 @@
 {
-  "latestVersion": "15.0.0",
-  "releaseNotes": "إصدار v15.0.0 فائق الخفة (~1.5-2.5 ميجابايت): بدون مكتبات خارجية ثقيلة، استخراج عبر Gemini فقط مع مؤشر النقاط الفوري عند اللصق، ورندر مباشر وحفظ في المعرض.",
-  "apkUrl": ""
+  "latestVersion": "16.0.0",
+  "versionCode": 17,
+  "apkUrl": "https://github.com/ahmed-reels/reels-cutter-studio/releases/latest/download/ReelsCutterStudio-16.0.0.apk",
+  "releaseNotes": "تطوير محرك الرندر الداخلي الخفيف: خطوط كوفي ونسخ عربي مدمجة، توقيت وزني حسب الحروف، تظليل كلمات الآيات، دمج المؤثر الصوتي غير الموسيقي داخل MP4، وحركات هندسية متنوعة."
 }

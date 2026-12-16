@@ -10,8 +10,8 @@ android {
         applicationId = "com.ahmed.reelscutterstudio"
         minSdk = 26
         targetSdk = 34
-        versionCode = 15
-        versionName = "15.0.0"
+        versionCode = 17
+        versionName = "16.0.0"
     }
 
     buildTypes {
@@ -35,5 +35,5 @@ android {
 }
 
 dependencies {
-    // Zero external libraries: 100% pure Android SDK for ~1.5-2.5 MB APK & instant builds
+    // Zero external libraries: 100% pure Android SDK + embedded Arabic TTF fonts (~1.6 MB APK)
 }

@@ -8,6 +8,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -23,8 +24,12 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.text.Layout;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.StaticLayout;
 import android.text.TextPaint;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.TypefaceSpan;
 import android.view.Surface;
 
 import java.io.File;
@@ -33,15 +38,28 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.List;
 
 public class VideoRenderEngine {
 
     private static final int OUT_W = 1080;
     private static final int OUT_H = 1920;
     private static final int FPS = 30;
+    private static final long SHRINK_TRIGGER_MS = 1400L;
+    private static final long SHRINK_DURATION_MS = 900L;
 
     public interface ProgressCallback {
         void onProgress(float progress);
+    }
+
+    private static Typeface loadAssetFont(Context context, String assetPath, Typeface fallback) {
+        try {
+            return Typeface.createFromAsset(context.getAssets(), assetPath);
+        } catch (Throwable ignored) {
+            return fallback;
+        }
     }
 
     public static ReelModels.RenderedClipResult renderCandidateToMp4(
@@ -53,10 +71,14 @@ public class VideoRenderEngine {
         File workDir = new File(context.getCacheDir(), "reels_render_" + candidate.id);
         workDir.mkdirs();
         File rawVideoFile = new File(workDir, candidate.id + "_video_only.mp4");
-        File sfxWavFile = new File(workDir, candidate.id + "_shrink_cue.wav");
         File outDir = new File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "ReelsCutterStudio");
         outDir.mkdirs();
         File outFile = new File(outDir, candidate.id + "_1080x1920_30fps.mp4");
+
+        // Load embedded Arabic typography (Kufi for headings & focal words, Naskh for Qur'an, Sans Arabic for body)
+        Typeface kufiBold = loadAssetFont(context, "fonts/noto_kufi_bold.ttf", Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+        Typeface naskhBold = loadAssetFont(context, "fonts/noto_naskh_bold.ttf", Typeface.create(Typeface.SERIF, Typeface.BOLD));
+        Typeface sansArabicBold = loadAssetFont(context, "fonts/noto_sans_arabic_bold.ttf", Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
 
         MediaMetadataRetriever retriever = new MediaMetadataRetriever();
         retriever.setDataSource(context, videoUri);
@@ -81,12 +103,12 @@ public class VideoRenderEngine {
 
         Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        gridPaint.setColor(Color.argb(24, 27, 94, 75));
+        gridPaint.setColor(Color.argb(22, 27, 94, 75));
         gridPaint.setStrokeWidth(2f);
         gridPaint.setStyle(Paint.Style.STROKE);
 
         Paint stipplePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        stipplePaint.setColor(Color.argb(34, 197, 155, 56));
+        stipplePaint.setColor(Color.argb(32, 197, 155, 56));
         stipplePaint.setStyle(Paint.Style.FILL);
 
         Paint speakerCardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -97,28 +119,42 @@ public class VideoRenderEngine {
         speakerBorderPaint.setStrokeWidth(5f);
         speakerBorderPaint.setStyle(Paint.Style.STROKE);
 
+        Paint captionShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        captionShadowPaint.setColor(Color.argb(26, 18, 38, 32));
+
         Paint captionBoxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         Paint captionBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         captionBorderPaint.setStrokeWidth(3.5f);
         captionBorderPaint.setStyle(Paint.Style.STROKE);
 
+        Paint badgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        badgePaint.setColor(Color.parseColor("#1B5E4B"));
+
         Paint geomPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         geomPaint.setColor(Color.parseColor("#1B5E4B"));
-        geomPaint.setStrokeWidth(4f);
+        geomPaint.setStrokeWidth(4.5f);
         geomPaint.setStyle(Paint.Style.STROKE);
+
+        Paint geomFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        geomFillPaint.setColor(Color.argb(28, 27, 94, 75));
+        geomFillPaint.setStyle(Paint.Style.FILL);
 
         Paint geomAccentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         geomAccentPaint.setColor(Color.parseColor("#C59B38"));
         geomAccentPaint.setStyle(Paint.Style.FILL);
 
         TextPaint captionTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        captionTextPaint.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
-        captionTextPaint.setTextSize(54f);
+        captionTextPaint.setTextSize(56f);
 
         TextPaint headerTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        headerTextPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-        headerTextPaint.setColor(Color.parseColor("#1B5E4B"));
-        headerTextPaint.setTextSize(34f);
+        headerTextPaint.setTypeface(kufiBold);
+        headerTextPaint.setColor(Color.parseColor("#FAF7F2"));
+        headerTextPaint.setTextSize(30f);
+
+        TextPaint subHeaderPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        subHeaderPaint.setTypeface(sansArabicBold);
+        subHeaderPaint.setColor(Color.parseColor("#1B5E4B"));
+        subHeaderPaint.setTextSize(28f);
 
         MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
         boolean shrinkTriggered = false;
@@ -137,6 +173,7 @@ public class VideoRenderEngine {
 
                 if (canvas != null) {
                     try {
+                        // 1. Warm Editorial ("النور الهادي") background
                         bgPaint.setShader(new LinearGradient(
                                 0f, 0f, 0f, OUT_H,
                                 Color.parseColor("#FAF7F2"),
@@ -158,12 +195,18 @@ public class VideoRenderEngine {
                             canvas.drawCircle(sx, sy, 3.2f, stipplePaint);
                         }
 
-                        canvas.drawText("النور الهادي • " + candidate.id, 76f, 118f, headerTextPaint);
+                        // Top Editorial Header Pill (Kufi Bold)
+                        RectF headerPill = new RectF(72f, 76f, 340f, 134f);
+                        canvas.drawRoundRect(headerPill, 20f, 20f, badgePaint);
+                        canvas.drawText("النور الهادي", 112f, 114f, headerTextPaint);
+                        canvas.drawText(candidate.id, 366f, 114f, subHeaderPaint);
 
-                        float shrinkProgress = Math.max(0f, Math.min(1f, (relMs - 1400L) / 900f));
-                        if (shrinkProgress > 0f) {
+                        // 2. Speaker frame: smooth cubic ease-out shrink, then 100% STATIC (zero zoom oscillation)
+                        float linearT = Math.max(0f, Math.min(1f, (relMs - SHRINK_TRIGGER_MS) / (float) SHRINK_DURATION_MS));
+                        if (linearT > 0f) {
                             shrinkTriggered = true;
                         }
+                        float shrinkEase = 1f - (float) Math.pow(1f - linearT, 3.0);
 
                         float baseLeft = 72f;
                         float baseTop = 175f;
@@ -175,10 +218,10 @@ public class VideoRenderEngine {
                         float targetRight = OUT_W - 64f;
                         float targetBottom = 730f;
 
-                        float boxLeft = baseLeft + (targetLeft - baseLeft) * shrinkProgress;
-                        float boxTop = baseTop + (targetTop - baseTop) * shrinkProgress;
-                        float boxRight = baseRight + (targetRight - baseRight) * shrinkProgress;
-                        float boxBottom = baseBottom + (targetBottom - baseBottom) * shrinkProgress;
+                        float boxLeft = baseLeft + (targetLeft - baseLeft) * shrinkEase;
+                        float boxTop = baseTop + (targetTop - baseTop) * shrinkEase;
+                        float boxRight = baseRight + (targetRight - baseRight) * shrinkEase;
+                        float boxBottom = baseBottom + (targetBottom - baseBottom) * shrinkEase;
 
                         RectF speakerRect = new RectF(boxLeft, boxTop, boxRight, boxBottom);
                         canvas.drawRoundRect(speakerRect, 36f, 36f, speakerCardPaint);
@@ -202,23 +245,7 @@ public class VideoRenderEngine {
                         }
                         canvas.drawRoundRect(speakerRect, 36f, 36f, speakerBorderPaint);
 
-                        if (shrinkProgress > 0.05f) {
-                            float geomCenterX = OUT_W * 0.24f;
-                            float geomCenterY = 470f;
-                            double angleRad = frameIndex * 0.045;
-                            canvas.save();
-                            canvas.translate(geomCenterX, geomCenterY);
-                            canvas.rotate((float) Math.toDegrees(angleRad));
-                            canvas.drawRect(-95f, -95f, 95f, 95f, geomPaint);
-                            canvas.drawCircle(
-                                    (float) (Math.cos(angleRad) * 65.0),
-                                    (float) (Math.sin(angleRad) * 65.0),
-                                    12f,
-                                    geomAccentPaint
-                            );
-                            canvas.restore();
-                        }
-
+                        // 3. Active Caption Chunk & Scene-Adaptive Non-Emoji Geometric Animation
                         ReelModels.CaptionChunk activeChunk = null;
                         long absNow = candidate.startMs + relMs;
                         for (ReelModels.CaptionChunk c : candidate.chunks) {
@@ -231,35 +258,97 @@ public class VideoRenderEngine {
                             activeChunk = candidate.chunks.get(candidate.chunks.size() - 1);
                         }
 
+                        int sceneVariant = (activeChunk != null) ? activeChunk.sceneVariant : 0;
+                        if (shrinkEase > 0.05f) {
+                            drawGeometricSceneMotion(
+                                    canvas,
+                                    OUT_W * 0.24f,
+                                    470f,
+                                    frameIndex,
+                                    sceneVariant,
+                                    shrinkEase,
+                                    geomPaint,
+                                    geomFillPaint,
+                                    geomAccentPaint
+                            );
+                        }
+
+                        // 4. Caption Card with Fade + Pop Entrance & Mixed Arabic Typography
                         String captionStr = (activeChunk != null) ? activeChunk.text : candidate.captionText;
                         boolean isQuran = (activeChunk != null) && activeChunk.isQuran;
+                        long chunkStart = (activeChunk != null) ? activeChunk.startMs : candidate.startMs;
+                        long chunkEnd = (activeChunk != null) ? activeChunk.endMs : candidate.endMs;
+                        long chunkElapsed = Math.max(0L, absNow - chunkStart);
+                        long chunkDur = Math.max(400L, chunkEnd - chunkStart);
+
+                        float entranceT = Math.min(1f, chunkElapsed / 210f);
+                        float popEase = 1f - (float) Math.pow(1f - entranceT, 3.0);
+                        int alpha = Math.max(30, Math.min(255, (int) (popEase * 255f)));
+                        float slideY = (1f - popEase) * 22f;
+                        float popScale = 0.94f + (0.06f * popEase);
 
                         RectF captionBox = new RectF(72f, 1020f, OUT_W - 72f, 1680f);
+
+                        canvas.save();
+                        canvas.translate(0f, slideY);
+                        canvas.scale(popScale, popScale, captionBox.centerX(), captionBox.centerY());
+
+                        RectF shadowBox = new RectF(captionBox.left + 6f, captionBox.top + 12f, captionBox.right + 6f, captionBox.bottom + 12f);
+                        captionShadowPaint.setAlpha((int) (28 * popEase));
+                        canvas.drawRoundRect(shadowBox, 32f, 32f, captionShadowPaint);
+
                         if (isQuran) {
                             captionBoxPaint.setColor(Color.parseColor("#1B5E4B"));
                             captionBorderPaint.setColor(Color.parseColor("#C59B38"));
+                            captionTextPaint.setTypeface(naskhBold);
+                            captionTextPaint.setTextSize(60f);
                             captionTextPaint.setColor(Color.parseColor("#FAF7F2"));
                         } else {
                             captionBoxPaint.setColor(Color.parseColor("#FAF7F2"));
                             captionBorderPaint.setColor(Color.parseColor("#1B5E4B"));
+                            captionTextPaint.setTypeface(sansArabicBold);
+                            captionTextPaint.setTextSize(56f);
                             captionTextPaint.setColor(Color.parseColor("#122620"));
                         }
+                        captionBoxPaint.setAlpha(alpha);
+                        captionBorderPaint.setAlpha(alpha);
+                        captionTextPaint.setAlpha(alpha);
 
                         canvas.drawRoundRect(captionBox, 32f, 32f, captionBoxPaint);
                         canvas.drawRoundRect(captionBox, 32f, 32f, captionBorderPaint);
 
-                        int textWidth = Math.max(200, (int) (captionBox.width() - 80f));
+                        // Top subtle accent bar inside caption card
+                        Paint innerBar = new Paint(Paint.ANTI_ALIAS_FLAG);
+                        innerBar.setColor(Color.parseColor("#C59B38"));
+                        innerBar.setAlpha(alpha);
+                        canvas.drawRoundRect(
+                                new RectF(captionBox.centerX() - 70f, captionBox.top + 28f, captionBox.centerX() + 70f, captionBox.top + 36f),
+                                4f, 4f, innerBar
+                        );
+
+                        CharSequence styledCaption = buildStyledCaptionSequence(
+                                captionStr,
+                                isQuran,
+                                chunkElapsed,
+                                chunkDur,
+                                kufiBold,
+                                naskhBold
+                        );
+
+                        int textWidth = Math.max(200, (int) (captionBox.width() - 84f));
                         StaticLayout staticLayout = StaticLayout.Builder
-                                .obtain(captionStr, 0, captionStr.length(), captionTextPaint, textWidth)
+                                .obtain(styledCaption, 0, styledCaption.length(), captionTextPaint, textWidth)
                                 .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                                .setLineSpacing(14f, 1.15f)
+                                .setLineSpacing(16f, 1.18f)
                                 .setIncludePad(false)
                                 .build();
 
                         canvas.save();
-                        float textY = captionBox.centerY() - (staticLayout.getHeight() / 2f);
-                        canvas.translate(captionBox.left + 40f, Math.max(captionBox.top + 36f, textY));
+                        float textY = captionBox.centerY() - (staticLayout.getHeight() / 2f) + 8f;
+                        canvas.translate(captionBox.left + 42f, Math.max(captionBox.top + 48f, textY));
                         staticLayout.draw(canvas);
+                        canvas.restore();
+
                         canvas.restore();
                     } finally {
                         inputSurface.unlockCanvasAndPost(canvas);
@@ -272,7 +361,7 @@ public class VideoRenderEngine {
 
                 drainEncoder(encoder, muxer, bufferInfo, false, videoTrackIndex, muxerStarted);
                 if (callback != null) {
-                    callback.onProgress(((frameIndex + 1) / (float) totalFrames) * 0.8f);
+                    callback.onProgress(((frameIndex + 1) / (float) totalFrames) * 0.72f);
                 }
             }
 
@@ -289,28 +378,405 @@ public class VideoRenderEngine {
             muxer.release();
         }
 
+        // Mix original audio + real non-musical shrink cue PCM into final MP4
+        boolean mixedWithSfx = false;
         if (shrinkTriggered) {
-            try {
-                SoundEffects.generateNonMusicalShrinkCueWav(sfxWavFile, 0.28f);
-            } catch (Throwable ignored) {}
+            mixedWithSfx = mixOriginalAudioWithSfxToMp4(
+                    context,
+                    videoUri,
+                    rawVideoFile,
+                    candidate.startMs,
+                    candidate.endMs,
+                    SHRINK_TRIGGER_MS,
+                    outFile
+            );
+        }
+        if (!mixedWithSfx) {
+            muxOriginalAudioPassthrough(context, videoUri, rawVideoFile, candidate.startMs, candidate.endMs, outFile);
         }
 
-        muxOriginalAudioAndFinalize(context, videoUri, rawVideoFile, candidate.startMs, candidate.endMs, outFile);
-
         if (rawVideoFile.exists()) rawVideoFile.delete();
-        if (sfxWavFile.exists()) sfxWavFile.delete();
 
         String gallerySavedPath = saveRenderedVideoToGallery(context, outFile, candidate.id + "_1080x1920_30fps");
         if (callback != null) callback.onProgress(1f);
 
         String label = candidate.id + " • " + ReelModels.formatTime(candidate.startMs) + " - "
-                + ReelModels.formatTime(candidate.endMs) + " (1080p 30fps • النور الهادي)";
+                + ReelModels.formatTime(candidate.endMs) + " (1080p 30fps • النور الهادي v16)";
         return new ReelModels.RenderedClipResult(
                 candidate.id,
                 label,
                 gallerySavedPath != null ? gallerySavedPath : outFile.getAbsolutePath(),
                 Math.max(1L, durationMs / 1000L)
         );
+    }
+
+    /**
+     * Applies word-level golden highlighting for Qur'anic verses and Kufi bold emphasis
+     * on the key focal word for standard speech chunks.
+     */
+    private static CharSequence buildStyledCaptionSequence(
+            String text,
+            boolean isQuran,
+            long chunkElapsedMs,
+            long chunkDurMs,
+            Typeface kufiBold,
+            Typeface naskhBold
+    ) {
+        if (text == null || text.trim().isEmpty()) return "";
+        SpannableString span = new SpannableString(text);
+        List<int[]> wordBounds = new ArrayList<>();
+        int len = text.length();
+        int idx = 0;
+        while (idx < len) {
+            while (idx < len && Character.isWhitespace(text.charAt(idx))) idx++;
+            if (idx >= len) break;
+            int start = idx;
+            while (idx < len && !Character.isWhitespace(text.charAt(idx))) idx++;
+            wordBounds.add(new int[]{start, idx});
+        }
+        if (wordBounds.isEmpty()) return span;
+
+        if (isQuran) {
+            float progress = Math.max(0f, Math.min(0.999f, chunkElapsedMs / (float) Math.max(350L, chunkDurMs)));
+            int activeWordIdx = Math.min(wordBounds.size() - 1, (int) (progress * wordBounds.size()));
+            for (int w = 0; w < wordBounds.size(); w++) {
+                int[] b = wordBounds.get(w);
+                span.setSpan(new TypefaceSpan(naskhBold), b[0], b[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                if (w == activeWordIdx) {
+                    span.setSpan(new ForegroundColorSpan(Color.parseColor("#F9D976")), b[0], b[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                } else if (w < activeWordIdx) {
+                    span.setSpan(new ForegroundColorSpan(Color.parseColor("#EFE8DC")), b[0], b[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
+            }
+        } else {
+            // Highlight the most prominent/longest content word in Kufi Bold + Emerald
+            int bestIdx = 0;
+            int bestLen = -1;
+            for (int w = 0; w < wordBounds.size(); w++) {
+                int[] b = wordBounds.get(w);
+                int wLen = b[1] - b[0];
+                if (wLen > bestLen) {
+                    bestLen = wLen;
+                    bestIdx = w;
+                }
+            }
+            int[] best = wordBounds.get(bestIdx);
+            span.setSpan(new TypefaceSpan(kufiBold), best[0], best[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            span.setSpan(new ForegroundColorSpan(Color.parseColor("#1B5E4B")), best[0], best[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return span;
+    }
+
+    /**
+     * Renders 4 clean, non-emoji geometric vector animations on the left editorial canvas.
+     */
+    private static void drawGeometricSceneMotion(
+            Canvas canvas,
+            float cx,
+            float cy,
+            int frameIndex,
+            int variant,
+            float visibilityEase,
+            Paint strokePaint,
+            Paint fillPaint,
+            Paint accentPaint
+    ) {
+        int alpha = Math.max(20, Math.min(255, (int) (visibilityEase * 255f)));
+        strokePaint.setAlpha(alpha);
+        fillPaint.setAlpha((int) (28 * visibilityEase));
+        accentPaint.setAlpha(alpha);
+
+        double angleRad = frameIndex * 0.04;
+        float angleDeg = (float) Math.toDegrees(angleRad);
+
+        canvas.save();
+        canvas.translate(cx, cy);
+
+        int mode = Math.abs(variant) % 4;
+        if (mode == 0) {
+            // Concentric Astrolabe Rings + Orbiting Gold Node
+            canvas.drawCircle(0f, 0f, 112f, fillPaint);
+            canvas.drawCircle(0f, 0f, 112f, strokePaint);
+            canvas.drawCircle(0f, 0f, 70f, strokePaint);
+            float ox = (float) (Math.cos(angleRad) * 91.0);
+            float oy = (float) (Math.sin(angleRad) * 91.0);
+            canvas.drawCircle(ox, oy, 11f, accentPaint);
+            canvas.drawCircle(0f, 0f, 8f, accentPaint);
+        } else if (mode == 1) {
+            // Octagonal Islamic Star (dual rotated squares)
+            float pulse = 1.0f + 0.04f * (float) Math.sin(frameIndex * 0.08);
+            canvas.scale(pulse, pulse);
+            canvas.save();
+            canvas.rotate(angleDeg * 0.5f);
+            canvas.drawRect(-88f, -88f, 88f, 88f, fillPaint);
+            canvas.drawRect(-88f, -88f, 88f, 88f, strokePaint);
+            canvas.restore();
+
+            canvas.save();
+            canvas.rotate(45f - angleDeg * 0.5f);
+            canvas.drawRect(-88f, -88f, 88f, 88f, strokePaint);
+            canvas.restore();
+            canvas.drawCircle(0f, 0f, 12f, accentPaint);
+        } else if (mode == 2) {
+            // Precision Compass Diamond & Crosshairs
+            canvas.drawLine(-125f, 0f, 125f, 0f, strokePaint);
+            canvas.drawLine(0f, -125f, 0f, 125f, strokePaint);
+            Path diamond = new Path();
+            diamond.moveTo(0f, -96f);
+            diamond.lineTo(96f, 0f);
+            diamond.lineTo(0f, 96f);
+            diamond.lineTo(-96f, 0f);
+            diamond.close();
+            canvas.save();
+            canvas.rotate((float) (Math.sin(angleRad) * 14.0));
+            canvas.drawPath(diamond, fillPaint);
+            canvas.drawPath(diamond, strokePaint);
+            canvas.restore();
+            canvas.drawCircle(0f, 0f, 11f, accentPaint);
+        } else {
+            // Triple Ascending Editorial Pillars
+            for (int b = -1; b <= 1; b++) {
+                float bx = b * 54f;
+                float wave = (float) Math.sin(frameIndex * 0.1 + b * 1.1) * 18f;
+                float halfH = 62f + (b + 1) * 14f + wave;
+                RectF bar = new RectF(bx - 16f, -halfH, bx + 16f, halfH);
+                canvas.drawRoundRect(bar, 12f, 12f, fillPaint);
+                canvas.drawRoundRect(bar, 12f, 12f, strokePaint);
+                canvas.drawCircle(bx, -halfH - 18f, 7f, accentPaint);
+            }
+        }
+
+        canvas.restore();
+    }
+
+    /**
+     * Decodes source audio PCM, mixes the non-musical shrink cue directly at shrinkOffsetMs,
+     * re-encodes to AAC, and muxes into finalOutMp4. Returns false if fallback passthrough is needed.
+     */
+    private static boolean mixOriginalAudioWithSfxToMp4(
+            Context context,
+            Uri videoUri,
+            File videoOnlyMp4,
+            long startMs,
+            long endMs,
+            long shrinkOffsetMs,
+            File finalOutMp4
+    ) {
+        MediaExtractor videoExtractor = new MediaExtractor();
+        MediaExtractor audioExtractor = new MediaExtractor();
+        MediaCodec audioDecoder = null;
+        MediaCodec audioEncoder = null;
+        MediaMuxer muxer = null;
+
+        try {
+            videoExtractor.setDataSource(videoOnlyMp4.getAbsolutePath());
+            int vTrack = -1;
+            for (int i = 0; i < videoExtractor.getTrackCount(); i++) {
+                MediaFormat fmt = videoExtractor.getTrackFormat(i);
+                String mime = fmt.getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("video/")) {
+                    vTrack = i;
+                    videoExtractor.selectTrack(i);
+                    break;
+                }
+            }
+            if (vTrack < 0) return false;
+
+            audioExtractor.setDataSource(context, videoUri, null);
+            int aTrack = -1;
+            MediaFormat inAudioFormat = null;
+            for (int i = 0; i < audioExtractor.getTrackCount(); i++) {
+                MediaFormat fmt = audioExtractor.getTrackFormat(i);
+                String mime = fmt.getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("audio/")) {
+                    aTrack = i;
+                    inAudioFormat = fmt;
+                    audioExtractor.selectTrack(i);
+                    break;
+                }
+            }
+            if (aTrack < 0 || inAudioFormat == null) {
+                return false;
+            }
+
+            String inMime = inAudioFormat.getString(MediaFormat.KEY_MIME);
+            int sampleRate = inAudioFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)
+                    ? inAudioFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE) : 44100;
+            int channelCount = inAudioFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)
+                    ? inAudioFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : 1;
+            int safeChannels = Math.max(1, Math.min(2, channelCount));
+
+            short[] sfxPcm = SoundEffects.generateNonMusicalShrinkCuePcm(0.32f, sampleRate, safeChannels);
+            long sfxStartFrame = (shrinkOffsetMs * sampleRate) / 1000L;
+
+            audioDecoder = MediaCodec.createDecoderByType(inMime);
+            audioDecoder.configure(inAudioFormat, null, null, 0);
+            audioDecoder.start();
+
+            MediaFormat outAudioFormat = MediaFormat.createAudioFormat(
+                    MediaFormat.MIMETYPE_AUDIO_AAC,
+                    sampleRate,
+                    safeChannels
+            );
+            outAudioFormat.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
+            outAudioFormat.setInteger(MediaFormat.KEY_BIT_RATE, 128000);
+            outAudioFormat.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384);
+
+            audioEncoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC);
+            audioEncoder.configure(outAudioFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+            audioEncoder.start();
+
+            muxer = new MediaMuxer(finalOutMp4.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            int outVTrack = muxer.addTrack(videoExtractor.getTrackFormat(vTrack));
+            int outATrack = -1;
+            boolean muxerStarted = false;
+
+            long startUs = startMs * 1000L;
+            long endUs = endMs * 1000L;
+            audioExtractor.seekTo(startUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+
+            boolean extractorDone = false;
+            boolean decoderDone = false;
+            boolean encoderDone = false;
+            long totalDecodedFrames = 0L;
+
+            MediaCodec.BufferInfo decInfo = new MediaCodec.BufferInfo();
+            MediaCodec.BufferInfo encInfo = new MediaCodec.BufferInfo();
+
+            while (!encoderDone) {
+                // 1. Feed compressed source audio into decoder
+                if (!extractorDone) {
+                    int inIdx = audioDecoder.dequeueInputBuffer(2000L);
+                    if (inIdx >= 0) {
+                        ByteBuffer inBuf = audioDecoder.getInputBuffer(inIdx);
+                        if (inBuf != null) {
+                            int sampleSize = audioExtractor.readSampleData(inBuf, 0);
+                            long sampleTimeUs = audioExtractor.getSampleTime();
+                            if (sampleSize < 0 || sampleTimeUs > endUs) {
+                                audioDecoder.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                                extractorDone = true;
+                            } else {
+                                audioDecoder.queueInputBuffer(inIdx, 0, sampleSize, sampleTimeUs, 0);
+                                audioExtractor.advance();
+                            }
+                        }
+                    }
+                }
+
+                // 2. Drain decoded PCM from decoder, mix SFX at shrinkOffsetMs, and feed into AAC encoder
+                if (!decoderDone) {
+                    int outIdx = audioDecoder.dequeueOutputBuffer(decInfo, 2000L);
+                    if (outIdx >= 0) {
+                        ByteBuffer decBuf = audioDecoder.getOutputBuffer(outIdx);
+                        boolean isEos = (decInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
+
+                        if (decBuf != null && decInfo.size > 0 && decInfo.presentationTimeUs >= startUs) {
+                            decBuf.position(decInfo.offset);
+                            decBuf.limit(decInfo.offset + decInfo.size);
+
+                            byte[] pcmBytes = new byte[decInfo.size];
+                            decBuf.get(pcmBytes);
+
+                            int numShorts = pcmBytes.length / 2;
+                            int frameCount = numShorts / safeChannels;
+                            ByteBuffer shortView = ByteBuffer.wrap(pcmBytes).order(ByteOrder.LITTLE_ENDIAN);
+
+                            for (int f = 0; f < frameCount; f++) {
+                                long globalFrame = totalDecodedFrames + f;
+                                long sfxRelFrame = globalFrame - sfxStartFrame;
+                                if (sfxRelFrame >= 0 && (sfxRelFrame * safeChannels + (safeChannels - 1)) < sfxPcm.length) {
+                                    for (int c = 0; c < safeChannels; c++) {
+                                        int idx = (f * safeChannels + c) * 2;
+                                        short orig = shortView.getShort(idx);
+                                        short cue = sfxPcm[(int) (sfxRelFrame * safeChannels + c)];
+                                        int sum = orig + cue;
+                                        if (sum > Short.MAX_VALUE) sum = Short.MAX_VALUE;
+                                        if (sum < Short.MIN_VALUE) sum = Short.MIN_VALUE;
+                                        shortView.putShort(idx, (short) sum);
+                                    }
+                                }
+                            }
+
+                            long ptsUs = (totalDecodedFrames * 1_000_000L) / sampleRate;
+                            totalDecodedFrames += frameCount;
+
+                            int offset = 0;
+                            while (offset < pcmBytes.length) {
+                                int encInIdx = audioEncoder.dequeueInputBuffer(5000L);
+                                if (encInIdx >= 0) {
+                                    ByteBuffer encInBuf = audioEncoder.getInputBuffer(encInIdx);
+                                    if (encInBuf != null) {
+                                        encInBuf.clear();
+                                        int chunk = Math.min(encInBuf.remaining(), pcmBytes.length - offset);
+                                        encInBuf.put(pcmBytes, offset, chunk);
+                                        long chunkPtsUs = ptsUs + (((offset / (2L * safeChannels)) * 1_000_000L) / sampleRate);
+                                        audioEncoder.queueInputBuffer(encInIdx, 0, chunk, chunkPtsUs, 0);
+                                        offset += chunk;
+                                    }
+                                }
+                            }
+                        }
+
+                        audioDecoder.releaseOutputBuffer(outIdx, false);
+                        if (isEos) {
+                            decoderDone = true;
+                            int encInIdx = audioEncoder.dequeueInputBuffer(5000L);
+                            if (encInIdx >= 0) {
+                                audioEncoder.queueInputBuffer(encInIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                            }
+                        }
+                    }
+                }
+
+                // 3. Drain encoded AAC packets into muxer
+                int encOutIdx = audioEncoder.dequeueOutputBuffer(encInfo, 2000L);
+                if (encOutIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    if (!muxerStarted) {
+                        outATrack = muxer.addTrack(audioEncoder.getOutputFormat());
+                        muxer.start();
+                        muxerStarted = true;
+                        writeAllVideoSamples(videoExtractor, muxer, outVTrack);
+                    }
+                } else if (encOutIdx >= 0) {
+                    ByteBuffer encOutBuf = audioEncoder.getOutputBuffer(encOutIdx);
+                    if (encOutBuf != null && encInfo.size > 0 && muxerStarted && outATrack >= 0
+                            && (encInfo.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                        encOutBuf.position(encInfo.offset);
+                        encOutBuf.limit(encInfo.offset + encInfo.size);
+                        muxer.writeSampleData(outATrack, encOutBuf, encInfo);
+                    }
+                    audioEncoder.releaseOutputBuffer(encOutIdx, false);
+                    if ((encInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                        encoderDone = true;
+                    }
+                }
+            }
+
+            return muxerStarted && finalOutMp4.exists() && finalOutMp4.length() > 1024L;
+        } catch (Throwable ignored) {
+            return false;
+        } finally {
+            try { videoExtractor.release(); } catch (Throwable ignored) {}
+            try { audioExtractor.release(); } catch (Throwable ignored) {}
+            try { if (audioDecoder != null) { audioDecoder.stop(); audioDecoder.release(); } } catch (Throwable ignored) {}
+            try { if (audioEncoder != null) { audioEncoder.stop(); audioEncoder.release(); } } catch (Throwable ignored) {}
+            try { if (muxer != null) { muxer.stop(); muxer.release(); } } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void writeAllVideoSamples(MediaExtractor videoExtractor, MediaMuxer muxer, int outVTrack) {
+        ByteBuffer buf = ByteBuffer.allocate(1024 * 1024);
+        MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        while (true) {
+            int sampleSize = videoExtractor.readSampleData(buf, 0);
+            if (sampleSize < 0) break;
+            info.offset = 0;
+            info.size = sampleSize;
+            info.presentationTimeUs = videoExtractor.getSampleTime();
+            info.flags = videoExtractor.getSampleFlags();
+            muxer.writeSampleData(outVTrack, buf, info);
+            videoExtractor.advance();
+        }
     }
 
     private static void drainEncoder(
@@ -344,7 +810,7 @@ public class VideoRenderEngine {
         }
     }
 
-    private static void muxOriginalAudioAndFinalize(
+    private static void muxOriginalAudioPassthrough(
             Context context,
             Uri videoUri,
             File videoOnlyMp4,
@@ -387,21 +853,11 @@ public class VideoRenderEngine {
             int outATrack = (aTrack >= 0 && aFormat != null) ? muxer.addTrack(aFormat) : -1;
             muxer.start();
 
-            ByteBuffer buf = ByteBuffer.allocate(1024 * 1024);
-            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-
-            while (true) {
-                int sampleSize = videoExtractor.readSampleData(buf, 0);
-                if (sampleSize < 0) break;
-                info.offset = 0;
-                info.size = sampleSize;
-                info.presentationTimeUs = videoExtractor.getSampleTime();
-                info.flags = videoExtractor.getSampleFlags();
-                muxer.writeSampleData(outVTrack, buf, info);
-                videoExtractor.advance();
-            }
+            writeAllVideoSamples(videoExtractor, muxer, outVTrack);
 
             if (aTrack >= 0 && outATrack >= 0) {
+                ByteBuffer buf = ByteBuffer.allocate(1024 * 1024);
+                MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
                 long startUs = startMs * 1000L;
                 long endUs = endMs * 1000L;
                 audioExtractor.seekTo(startUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
