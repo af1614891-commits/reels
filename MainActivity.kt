@@ -175,7 +175,7 @@ fun ReelsCutterStudioScreen() {
                             color = Color.White
                         )
                         Text(
-                            text = "إصدار 13.0.0 • Gemini فقط • 1080×1920 @ 30fps",
+                            text = "إصدار 14.0.0 (خفيف) • Gemini فقط • 1080×1920 @ 30fps",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color(0xFF94A3B8)
                         )
@@ -186,12 +186,12 @@ fun ReelsCutterStudioScreen() {
                             if (!isCheckingUpdate) {
                                 isCheckingUpdate = true
                                 scope.launch {
-                                    val info = UpdateChecker.checkForUpdate(currentVersion = "13.0.0")
+                                    val info = UpdateChecker.checkForUpdate(currentVersion = "14.0.0")
                                     updateInfo = info
                                     statusMessage = if (info.hasUpdate) {
                                         "يتوفر إصدار جديد ${info.latestVersion}: ${info.notes}"
                                     } else {
-                                        "أنت على أحدث إصدار (13.0.0)."
+                                        "أنت على أحدث إصدار (14.0.0)."
                                     }
                                     isCheckingUpdate = false
                                 }

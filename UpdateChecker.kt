@@ -24,7 +24,7 @@ object UpdateChecker {
         "https://raw.githubusercontent.com/ahmed-reels/reels-cutter-studio/main/version.json"
 
     suspend fun checkForUpdate(
-        currentVersion: String = "13.0.0",
+        currentVersion: String = "14.0.0",
         versionUrl: String = DEFAULT_VERSION_URL
     ): UpdateInfo = withContext(Dispatchers.IO) {
         try {
