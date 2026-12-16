@@ -73,9 +73,9 @@ jobs:
             done
           fi
 
-          for kt in MainActivity.kt ReelModels.kt GeminiReelAssistant.kt SoundEffects.kt VideoRenderEngine.kt UpdateChecker.kt; do
-            if [ -f "$kt" ]; then
-              cp "$kt" "app/src/main/java/com/ahmed/reelscutterstudio/$kt"
+          for srcfile in MainActivity.java ReelModels.java GeminiReelAssistant.java SoundEffects.java VideoRenderEngine.java UpdateChecker.java; do
+            if [ -f "$srcfile" ]; then
+              cp "$srcfile" "app/src/main/java/com/ahmed/reelscutterstudio/$srcfile"
             fi
           done
 
