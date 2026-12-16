@@ -42,7 +42,7 @@ import kotlin.math.*
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        const val APP_VERSION = "16.1.1"
+        const val APP_VERSION = "16.1.2"
         const val PREFS_NAME = "reels_cutter_prefs_v16"
         const val KEY_API = "gemini_api_key"
         const val KEY_LAST_MODEL = "gemini_last_working_model"

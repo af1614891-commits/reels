@@ -1,5 +1,5 @@
 {
-  "versionCode": 1611,
-  "versionName": "16.1.1",
-  "releaseNotes": "إصلاح توافق Gradle مع Workflow البناء المسطح + تبديل تلقائي ذكي بين جميع إصدارات Gemini."
+  "versionCode": 1612,
+  "versionName": "16.1.2",
+  "releaseNotes": "تضمين الألوان مباشرة في themes.xml لإصلاح خطأ processDebugResources + تبديل تلقائي ذكي بين إصدارات Gemini."
 }

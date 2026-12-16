@@ -11,8 +11,8 @@ android {
         applicationId = "com.ahmed.reelscutterstudio"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1611
-        versionName = "16.1.1"
+        versionCode = 1612
+        versionName = "16.1.2"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
