@@ -73,11 +73,16 @@ jobs:
             done
           fi
 
-          for kt in MainActivity.kt ReelModels.kt GeminiReelAssistant.kt SoundEffects.kt VideoRenderEngine.kt UpdateChecker.kt; do
-            if [ -f "$kt" ]; then
-              cp "$kt" "app/src/main/java/com/ahmed/reelscutterstudio/$kt"
+          for srcfile in MainActivity.java ReelModels.java GeminiReelAssistant.java SoundEffects.java VideoRenderEngine.java UpdateChecker.java; do
+            if [ -f "$srcfile" ]; then
+              cp "$srcfile" "app/src/main/java/com/ahmed/reelscutterstudio/$srcfile"
             fi
           done
+
+          if [ ! -f "app/src/main/java/com/ahmed/reelscutterstudio/MainActivity.java" ]; then
+            echo "ERROR: MainActivity.java not found in repository root!"
+            exit 1
+          fi
 
           if [ ! -f gradlew ]; then
             gradle wrapper --gradle-version 8.7 --distribution-type bin
@@ -88,6 +93,7 @@ jobs:
         run: |
           set -e
           ./gradlew assembleDebug --no-daemon --stacktrace
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
